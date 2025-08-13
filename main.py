@@ -28,11 +28,12 @@ LOGIN_URL = BASE_URL + "index.php?login=1&lang=EN"
 SMS_TODAY_URL = BASE_URL + "index.php?opt=shw_sms_tod&lang=EN"
 DETAIL_SMS_URL = BASE_URL + "index.php"
 
-USERNAME = "sarasenbeautifulgirl@gmail.com"
-PASSWORD = "sara321"
+# Get credentials from environment variables
+USERNAME = os.environ.get("LIVESTATS_USERNAME")
+PASSWORD = os.environ.get("LIVESTATS_PASSWORD")
 
 # === Telegram Configuration ===
-TELEGRAM_TOKEN = "8207409102:AAGl68TTTdWGSwPxRgYI8vN63aRjELUQlxQ"
+TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
 TELEGRAM_GROUP_IDS = ["-1002582211363"]  # Add your group chat IDs here
 
 CHECK_INTERVAL = 3
@@ -485,8 +486,11 @@ def start_monitoring():
     else:
         logging.error("[❌] Login failed, exiting.")
 
-# Start the monitoring process when the app starts
-start_monitoring()
+# Start the monitoring process only if all credentials are set
+if not all([USERNAME, PASSWORD, TELEGRAM_TOKEN]):
+    logging.error("Missing required environment variables (LIVESTATS_USERNAME, LIVESTATS_PASSWORD, TELEGRAM_TOKEN). Exiting.")
+else:
+    start_monitoring()
 
 if __name__ == "__main__":
     # Get port from environment variables for hosting, default to 8080 for local testing
