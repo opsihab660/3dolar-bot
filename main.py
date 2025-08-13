@@ -10,6 +10,10 @@ from telebot import types
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 from flask import Flask
 import os
+import logging
+
+# Configure logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 # === Flask App ===
 app = Flask(__name__)
@@ -333,18 +337,18 @@ def extract_otp(message):
     return None
 
 def login():
-    print("[*] Logging in...")
+    logging.info("[*] Logging in...")
     payload = {"user": USERNAME, "password": PASSWORD}
     response = session.post(LOGIN_URL, headers=HEADERS, data=payload)
     soup = BeautifulSoup(response.text, "html.parser")
     if response.status_code == 200 and ("Logout" in soup.text or "Dashboard" in soup.text):
-        print("[✅] Login successful!")
+        logging.info("[✅] Login successful!")
         return True
-    print("[❌] Login failed!")
+    logging.error("[❌] Login failed!")
     return False
 
 def get_all_numbers():
-    print("[*] Getting all numbers from today's SMS summary...")
+    logging.info("[*] Getting all numbers from today's SMS summary...")
     response = session.get(SMS_TODAY_URL, headers=HEADERS)
     soup = BeautifulSoup(response.text, "html.parser")
     numbers = []
@@ -365,10 +369,10 @@ def process_row(row, numbers):
         sender = cols[2].text.strip()
         if number and number not in [n[0] for n in numbers]:
             numbers.append((number, sender))
-            print(f"[+] Found number from {sender}: {number}")
+            logging.info(f"[+] Found number from {sender}: {number}")
 
 def get_message_details(sender, receiver):
-    print(f"[*] Fetching detailed messages for {receiver}...")
+    logging.info(f"[*] Fetching detailed messages for {receiver}...")
     payload = {
         "det": "1",
         "sender": sender,
@@ -377,7 +381,7 @@ def get_message_details(sender, receiver):
     }
     response = session.get(DETAIL_SMS_URL, headers=HEADERS, params=payload)
     if response.status_code != 200:
-        print(f"[❌] Failed to fetch details for {receiver}. Status: {response.status_code}")
+        logging.error(f"[❌] Failed to fetch details for {receiver}. Status: {response.status_code}")
         return []
     soup = BeautifulSoup(response.text, "html.parser")
     container = soup.find("div", class_="selectionarealarge") or soup
@@ -440,31 +444,31 @@ def send_telegram_notification(number, sender, details):
     for group_id in TELEGRAM_GROUP_IDS:
         try:
             bot.send_message(chat_id=group_id, text=text, parse_mode='HTML', reply_markup=markup, disable_web_page_preview=True)
-            print(f"[✓] Notification sent to group {group_id}")
+            logging.info(f"[✓] Notification sent to group {group_id}")
         except Exception as e:
-            print(f"[✗] Failed to send to group {group_id}: {str(e)}")
+            logging.error(f"[✗] Failed to send to group {group_id}: {str(e)}")
 
 def monitoring_loop():
     global known_numbers
     if not IGNORE_INITIAL_DATA:
         initial_numbers = get_all_numbers()
         known_numbers.update(initial_numbers)
-        print(f"[*] Initial numbers loaded: {len(known_numbers)} found")
+        logging.info(f"[*] Initial numbers loaded: {len(known_numbers)} found")
 
     while True:
         try:
             current_numbers = get_all_numbers()
             new_numbers = [num for num in current_numbers if num not in known_numbers]
             if new_numbers:
-                print(f"[!] Found {len(new_numbers)} new numbers")
+                logging.info(f"[!] Found {len(new_numbers)} new numbers")
                 for number, sender in new_numbers:
                     details = get_message_details(sender, number)
                     send_telegram_notification(number, sender, details)
                     known_numbers.add((number, sender))
             else:
-                print("[*] No new numbers found")
+                logging.info("[*] No new numbers found")
         except Exception as e:
-            print(f"[⚠] Error during monitoring: {str(e)}")
+            logging.warning(f"[⚠] Error during monitoring: {str(e)}")
         time.sleep(CHECK_INTERVAL)
 
 def start_monitoring():
@@ -477,12 +481,14 @@ def start_monitoring():
         bot_thread = Thread(target=bot.infinity_polling)
         bot_thread.daemon = True
         bot_thread.start()
-        print("[*] Starting Telegram bot polling...")
+        logging.info("[*] Starting Telegram bot polling...")
     else:
-        print("[❌] Login failed, exiting.")
+        logging.error("[❌] Login failed, exiting.")
+
+# Start the monitoring process when the app starts
+start_monitoring()
 
 if __name__ == "__main__":
-    start_monitoring()
     # Get port from environment variables for hosting, default to 8080 for local testing
     port = int(os.environ.get("PORT", 8080))
     app.run(host='0.0.0.0', port=port)
